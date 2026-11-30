@@ -1,0 +1,21 @@
+Indo por Aí — Beta 6.30.108
+Base: Beta 6.30.107.
+
+Card de entrada:
+• Fotos reais de cidades, consultadas de arquivos fotográficos do Wikimedia Commons por HTTPS.
+• Lisboa, Porto, Braga, Luxemburgo, Amsterdam, Dublin, Liverpool, Manchester, Londres, Paris e São Paulo.
+• Roma também tem fotografia panorâmica da cidade.
+• Mantida camada gráfica escura de marca d’água, texto e botões originais.
+• Foto carregada online; arte local como fallback quando estiver offline ou serviço de imagens indisponível.
+• As fotos não são armazenadas offline no ZIP: exigem acesso à Internet no primeiro carregamento.
+
+Correções anteriores preservadas:
+• Entre no clima por país (Luxemburgo, Países Baixos, Reino Unido)
+• Bloco de clima corrigido
+• Botões Maps/Uber/Bolt na hospedagem
+• Regras, pagamentos, ADM, Google Maps e roteiros preservados.
+
+Créditos/licenças dos originais disponíveis nas páginas de origem do Wikimedia Commons.
+Veja CREDITOS-FOTOS-6-30-108.txt.
+
+Teste a versão no app publicado em conexão com Internet.

@@ -1699,8 +1699,9 @@ dialog:has(#routeCatalogPlace) .smart-place-actions button{
  opacity:1!important;transform:none!important;pointer-events:none!important;z-index:0!important;
 }
 .v2-hero.v2-before-hero.ipa-destination-postcard::after{
- background-image:linear-gradient(90deg,rgba(7,93,105,.95) 0%,rgba(10,111,120,.84) 44%,rgba(6,94,109,.48) 72%,rgba(6,94,109,.26) 100%),var(--ipa-city-art)!important;
- background-size:cover,clamp(165px,42%,260px) auto!important;background-position:center,right 18px center!important;background-repeat:no-repeat!important;
+ background-image:linear-gradient(90deg,rgba(7,93,105,.88) 0%,rgba(8,94,108,.72) 45%,rgba(7,82,101,.36) 100%),var(--ipa-city-photo),var(--ipa-city-art)!important;
+ background-size:cover,cover,clamp(165px,42%,260px) auto!important;
+ background-position:center,center,right 18px center!important;background-repeat:no-repeat!important;
  filter:saturate(1.02);
 }
 .v2-hero.v2-before-hero.ipa-destination-postcard>*,
@@ -2386,3 +2387,7 @@ body.hidden-nav .bottom-nav{display:none!important;}
 .ipa103-admin .btn,.ipa103-admin button{transition:background-color .15s,border-color .15s,box-shadow .15s}
 .ipa103-admin button:focus-visible,.ipa103-admin select:focus-visible,.ipa103-admin summary:focus-visible{outline:3px solid #ffbe66;outline-offset:2px}
 @media(max-width:620px){.ipa103-admin .ipa103-picker-grid{grid-template-columns:1fr}.ipa103-admin .ipa103-multi .ipa-admin-module-grid{grid-template-columns:1fr}.ipa103-admin .ipa103-summary-item{grid-template-columns:28px 1fr}.ipa103-admin .ipa103-summary-item small{grid-column:2}.ipa103-admin .trip-editor-hero{padding:16px}.ipa103-admin .ipa-admin-panel{padding:14px}.ipa103-admin .ipa-booking-cover{width:72px;min-width:72px;height:65px}}
+
+/* Beta 6.30.108 — créditos das fotografias no cartão de entrada */
+.v2-before-hero.ipa-destination-postcard .ipa-postcard-credit{display:inline-block;position:relative;z-index:3;color:rgba(255,255,255,.78);font-size:10px;line-height:1.3;margin-top:9px;text-decoration:underline;text-underline-offset:2px}
+.v2-before-hero.ipa-destination-postcard .ipa-postcard-credit:hover{color:#fff}

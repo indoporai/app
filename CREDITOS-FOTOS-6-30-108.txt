@@ -1,0 +1,19 @@
+Créditos fotográficos e licenças — Indo por Aí Beta 6.30.108
+
+As imagens são fotografias publicadas no Wikimedia Commons. Ao abrir cada origem, estão disponíveis autores, licenças e condições de reuso. O app exibe link de créditos no cartão.
+A edição do card apenas adiciona gradiente de transparência por cima da imagem.
+
+Lisboa: https://commons.wikimedia.org/wiki/File:Lisbon_Cityscape.jpg
+Porto: https://commons.wikimedia.org/wiki/File:Porto_skyline.jpg
+Braga: https://commons.wikimedia.org/wiki/File:Braga_City_Hall.jpg
+Luxemburgo: https://commons.wikimedia.org/wiki/File:Luxemburg_City_panorama.jpg
+Amsterdam: https://commons.wikimedia.org/wiki/File:Amsterdam_panorama.jpg
+Dublin: https://commons.wikimedia.org/wiki/File:Dublin_city_panorama.JPG
+Liverpool: https://commons.wikimedia.org/wiki/File:Liverpool_Skyline_2023.jpg
+Manchester: https://commons.wikimedia.org/wiki/File:Manchester_Skyline_2025.jpg
+Londres: https://commons.wikimedia.org/wiki/File:London_Skyline_2021.jpg
+Paris: https://commons.wikimedia.org/wiki/File:Iconic_Paris_Skyline.jpg
+Roma: https://commons.wikimedia.org/wiki/File:Rome_skyline_panorama.jpg
+São Paulo: https://commons.wikimedia.org/wiki/File:Sao_Paulo_Skyline_in_Brazil.jpg
+
+Verifique os termos de cada licença antes de uso comercial.

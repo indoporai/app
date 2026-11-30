@@ -3508,7 +3508,39 @@ function ipaPostcardAsset(destination){
  if(/lisboa|lisbon|portugal|porto|braga/.test(x))return 'assets/postcard-lisboa-6347.webp';
  return 'assets/postcard-generic-6347.webp';
 }
-function ipaPostcardStyle(city){return `style="--ipa-city-art:url('${ipaPostcardAsset(city)}')"`;}
+// Beta 6.30.108: fotos verdadeiras de destino, carregadas diretamente do Wikimedia Commons.
+// A arte local fica como camada de reserva, sem deixar o cartão vazio se a rede falhar.
+const IPA_CITY_PHOTO_FILES=[
+ [/\b(?:lisboa|lisbon)\b/, 'Lisbon_Cityscape.jpg'],
+ [/\b(?:porto|oporto)\b/, 'Porto_skyline.jpg'],
+ [/\bbraga\b/, 'Braga_City_Hall.jpg'],
+ [/\b(?:luxemburgo|luxembourg|luxemburg|letzebuerg)\b/, 'Luxemburg_City_panorama.jpg'],
+ [/\b(?:amsterdam|amsterda)\b/, 'Amsterdam_panorama.jpg'],
+ [/\b(?:dublin|dublim)\b/, 'Dublin_city_panorama.JPG'],
+ [/\bliverpool\b/, 'Liverpool_Skyline_2023.jpg'],
+ [/\bmanchester\b/, 'Manchester_Skyline_2025.jpg'],
+ [/\b(?:londres|london)\b/, 'London_Skyline_2021.jpg'],
+ [/\bparis\b/, 'Iconic_Paris_Skyline.jpg'],
+ [/\b(?:roma|rome)\b/, 'Rome_skyline_panorama.jpg'],
+ [/\b(?:sao paulo|sampa)\b/, 'Sao_Paulo_Skyline_in_Brazil.jpg']
+];
+function ipaCityPhotoFile(city){
+ const norm=String(city||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ return IPA_CITY_PHOTO_FILES.find(([pattern])=>pattern.test(norm))?.[1]||'';
+}
+function ipaCityPhotoUrl(city){
+ const file=ipaCityPhotoFile(city);
+ return file?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(file)+'?width=1200':'';
+}
+function ipaPostcardStyle(city){
+ const photo=ipaCityPhotoUrl(city),art=ipaPostcardAsset(city);
+ return `style="--ipa-city-art:url('${art}');--ipa-city-photo:${photo?`url('${photo}')`:'none'}"`;
+}
+function ipaCityPhotoCredit(city){
+ const file=ipaCityPhotoFile(city);
+ return file?`<a class="ipa-postcard-credit" href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}" target="_blank" rel="noopener noreferrer" title="Créditos e licença da fotografia">📷 Foto e créditos</a>`:'';
+}
+
 // Beta 6.30.88 — cartão por etapa, preservando os dados legados de voo.
 const IPA_TRANSPORT_MODES={plane:{icon:'✈️',name:'Avião',number:'Número do voo',terminal:'Terminal',gate:'Portão',seat:'Assento'},train:{icon:'🚆',name:'Trem',number:'Número do trem',terminal:'Estação / terminal',gate:'Plataforma',seat:'Vagão / assento'},bus:{icon:'🚌',name:'Ônibus',number:'Número da viagem',terminal:'Rodoviária / terminal',gate:'Plataforma',seat:'Poltrona'},boat:{icon:'⛴️',name:'Barco',number:'Número da travessia',terminal:'Porto / terminal',gate:'Portão de embarque',seat:'Assento / cabine'}};
 function ipa88TransportMode(f){return IPA_TRANSPORT_MODES[f?.transportType]||IPA_TRANSPORT_MODES.plane;}
@@ -3774,6 +3806,7 @@ function beforeView(){
  <div class="v2-hero-top"><div><span class="eyebrow">Antes da viagem</span><h1>${dest} já está esperando por você. ${flag}</h1><p>${t?.published?'Sua experiência personalizada está publicada.':'Sua viagem está em preparação.'}</p></div><span class="v2-weather">✈️ ${country}</span></div>
  <div class="v2-countdown"><div><strong>${ipaCountryProjectedTrip(t)?.startDate?new Date(ipaCountryProjectedTrip(t).startDate+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'--/--'}</strong><small>embarque</small></div><div><strong>${previewDays.length}</strong><small>dias de roteiro</small></div><div><strong>${plan}</strong><small>plano</small></div></div>
  <button class="btn btn-primary btn-block" data-go="trip">Abrir meu roteiro</button>
+${ipaCityPhotoCredit(dest)}
 </section>
 ${ipaTripSwitchSection()}
 
