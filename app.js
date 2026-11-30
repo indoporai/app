@@ -3370,7 +3370,7 @@ function climateForTrip(t){
 function hotelStaySection(t){
  const d=adminData(), stays=ipaVisibleStays(t);
  if(!stays.length)return '';
- return `<section class="section"><div class="section-head"><div><span class="eyebrow">🏨 SUA HOSPEDAGEM</span><h2>Onde você vai ficar</h2></div></div><div class="hotel-client-grid">${stays.map(st=>{const h=ipaFindBookedHotel(st,d.hotelCatalog);return `<article class="hotel-client-card"><div class="hotel-client-photo">${ipaBookedHotelImage(h,st)}</div><div><small>${ipaEscape([st.city||h.city,st.country||h.country].filter(Boolean).join(', '))}</small><h3>${ipaEscape(h.name||st.hotelName||'Hospedagem')}</h3><div class="hotel-rating">⭐ ${ipaEscape(String(h.ipaRating||'Indo por Aí'))}</div><p>${ipaEscape([st.checkIn&&('Check-in '+st.checkIn),st.checkOut&&('Check-out '+st.checkOut),st.roomType,st.mealPlan].filter(Boolean).join(' · '))}</p><small>${ipaEscape(h.address||'')}</small><div class="hotel-client-actions">${h.address?`<button class="btn btn-light" data-map="${ipaEscape(h.address)}">Como chegar</button>`:''}${st.voucherUrl?`<button class="btn btn-primary" data-external-route="${ipaEscape(st.voucherUrl)}">Ver voucher</button>`:''}</div></div></article>`}).join('')}</div></section>`;
+ return `<section class="section"><div class="section-head"><div><span class="eyebrow">🏨 SUA HOSPEDAGEM</span><h2>Onde você vai ficar</h2></div></div><div class="hotel-client-grid">${stays.map(st=>{const h=ipaFindBookedHotel(st,d.hotelCatalog),mapsUrl=ipaHotelMapsUrl(h,st);return `<article class="hotel-client-card"><div class="hotel-client-photo">${ipaBookedHotelImage(h,st)}</div><div><small>${ipaEscape([st.city||h.city,st.country||h.country].filter(Boolean).join(', '))}</small><h3>${ipaEscape(h.name||st.hotelName||'Hospedagem')}</h3><div class="hotel-rating">⭐ ${ipaEscape(String(h.ipaRating||'Indo por Aí'))}</div><p>${ipaEscape([st.checkIn&&('Check-in '+st.checkIn),st.checkOut&&('Check-out '+st.checkOut),st.roomType,st.mealPlan].filter(Boolean).join(' · '))}</p><small>${ipaEscape(h.address||st.address||'')}</small><div class="hotel-client-actions">${mapsUrl?`<button class="btn btn-light" data-external-route="${ipaEscape(mapsUrl)}">📍 Maps</button>`:''}${mapsUrl?ipaHotelRideButton('uber',h,st):''}${mapsUrl?ipaHotelRideButton('bolt',h,st):''}${st.voucherUrl?`<button class="btn btn-primary" data-external-route="${ipaEscape(st.voucherUrl)}">Ver voucher</button>`:''}</div></div></article>`}).join('')}</div></section>`;
 }
 // Endereços de conteúdos específicos confirmados, e não páginas de busca.
 // Os links para outras plataformas só são apresentados quando houver um URL
@@ -3503,9 +3503,9 @@ function ipaPostcardAsset(destination){
  const x=String(destination||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  if(/sao paulo|sampa/.test(x))return 'assets/postcard-sao-paulo-6347.webp';
  if(/paris|franca/.test(x))return 'assets/postcard-paris-6347.webp';
- if(/londres|london|inglaterra/.test(x))return 'assets/postcard-londres-6347.webp';
+ if(/londres|london|inglaterra|manchester|liverpool/.test(x))return 'assets/postcard-londres-6347.webp';
  if(/roma|rome|italia/.test(x))return 'assets/postcard-roma-6347.webp';
- if(/lisboa|lisbon|portugal/.test(x))return 'assets/postcard-lisboa-6347.webp';
+ if(/lisboa|lisbon|portugal|porto|braga/.test(x))return 'assets/postcard-lisboa-6347.webp';
  return 'assets/postcard-generic-6347.webp';
 }
 function ipaPostcardStyle(city){return `style="--ipa-city-art:url('${ipaPostcardAsset(city)}')"`;}
@@ -3540,8 +3540,12 @@ function ipaWeatherCode(code){
  const c=Number(code); if(c===0)return ['☀️','Céu limpo']; if([1,2].includes(c))return ['🌤️','Parcialmente nublado']; if(c===3)return ['☁️','Nublado']; if([45,48].includes(c))return ['🌫️','Neblina']; if([51,53,55,56,57].includes(c))return ['🌦️','Garoa']; if([61,63,65,66,67,80,81,82].includes(c))return ['🌧️','Chuva']; if([71,73,75,77,85,86].includes(c))return ['❄️','Neve']; if([95,96,99].includes(c))return ['⛈️','Trovoadas']; return ['🌤️','Tempo variável'];
 }
 function tripWeatherSection(t){
- if(!t?.startDate||!tripDestination(t))return '';
- return `<section class="section ipa-trip-weather" data-trip-weather><div class="section-head"><div><span class="eyebrow">🌦️ CLIMA DA SUA VIAGEM</span><h2>Preparando a previsão de ${ipaEscape(ipa84SelectedStage(t)?.destination||tripDestination(t))}</h2></div></div><div class="ipa-weather-loading">Consultando clima para os dias da viagem…</div></section>`;
+ const base=activeTrip?.()||t||{};
+ const stage=ipa84SelectedStage(base)||ipa84SelectedStage(t)||tripStages(t||base)[0]||null;
+ const destination=stage?.destination||tripDestination(t)||t?.destination||'';
+ if(!destination)return '';
+ const hasDates=!!(stage?.startDate||t?.startDate);
+ return `<section class="section ipa-trip-weather" data-trip-weather><div class="section-head"><div><span class="eyebrow">🌦️ CLIMA DA SUA VIAGEM</span><h2>Preparando a previsão de ${ipaEscape(destination)}</h2></div></div><div class="ipa-weather-loading">${hasDates?'Consultando clima para os dias da viagem…':'Defina as datas desta etapa para exibir a previsão do tempo.'}</div></section>`;
 }
 async function ipaWeatherJSON(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),11000);
@@ -3562,7 +3566,11 @@ async function ipaHydrateTripWeather(){
  const cityStage=ipa84SelectedStage(originalTrip);
  const ws=cityStage||(selected?(selectedStages.find(st=>st.startDate&&st.endDate&&today>=st.startDate&&today<=st.endDate)||selectedStages[0]):activeTripStage(t));
  const destination=ws?.destination||t.destination||tripDestination(t),country=ws?.country||t.country||tripCountry(t)||'',start=ws?.startDate||t.startDate,end=ws?.endDate||t.endDate||t.startDate;
- if(!start||!destination)return;
+ if(!destination)return;
+ if(!start){
+  box.innerHTML=`<div class="section-head"><div><span class="eyebrow">🌦️ CLIMA DA SUA VIAGEM</span><h2>Clima de ${ipaEscape(destination)}</h2><p>Cadastre as datas desta etapa para liberar a previsão do tempo no app.</p></div></div>`;
+  return;
+ }
  const key=[destination,country,start,end].join('|');
  const stillCurrent=()=>box.isConnected&&activeTrip()?.id===originalTrip.id&&ipaContextCountry(activeTrip())===selected&&ipa84SelectedStage(activeTrip())?.id===cityStage?.id;
  const showError=()=>{if(stillCurrent())box.innerHTML=`<div class="section-head"><div><span class="eyebrow">🌦️ CLIMA DA SUA VIAGEM</span><h2>Clima de ${ipaEscape(destination)}</h2><p>Não foi possível consultar dados meteorológicos agora. Tente novamente mais tarde.</p></div></div><button class="btn btn-light" data-weather-retry>Tentar novamente</button>`;const retry=box.querySelector('[data-weather-retry]');if(retry)retry.onclick=()=>{ipaWeatherCache.delete(key);ipaHydrateTripWeather()}};
@@ -3803,6 +3811,50 @@ function ipaBookedHotelImage(h,st){
  const city=st.city||h.city||'Destino';
  const fallback=`<div class="ipa-city-postcard" role="img" aria-label="Sem foto cadastrada para ${ipaEscape(city)}"><span>🏙️</span><small>${ipaEscape(city)}</small></div>`;
  return url?`<img src="${ipaEscape(url)}" alt="Foto de ${ipaEscape(h.name||st.hotelName||'hospedagem')}" loading="lazy" onerror="this.style.display='none';this.parentNode.classList.add('ipa-photo-error')">`:fallback;
+}
+
+function ipaHotelAddress(h,st){
+ return [h?.address||st?.address||'',st?.city||h?.city||'',st?.country||h?.country||''].filter(Boolean).join(', ');
+}
+function ipaHotelCoords(h,st){
+ const lat=Number(h?.lat??h?.latitude??st?.lat??st?.latitude);
+ const lng=Number(h?.lng??h?.longitude??st?.lng??st?.longitude);
+ return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180?{lat,lng}:null;
+}
+function ipaHotelMapsUrl(h,st){
+ const address=ipaHotelAddress(h,st)||h?.name||st?.hotelName||'';
+ const coords=ipaHotelCoords(h,st);
+ const placeId=h?.placeId||st?.placeId||'';
+ if(h?.mapsUrl)return h.mapsUrl;
+ if(coords)return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(`${coords.lat},${coords.lng}`);
+ if(placeId)return 'https://www.google.com/maps/search/?api=1&query='+(address?encodeURIComponent(address):'')+'&query_place_id='+encodeURIComponent(placeId);
+ return address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address):'';
+}
+function ipaHotelRideUrl(provider,h,st){
+ const address=ipaHotelAddress(h,st)||h?.name||st?.hotelName||'Destino';
+ const coords=ipaHotelCoords(h,st);
+ if(provider==='uber'){
+  const params=new URLSearchParams({action:'setPickup',pickup:'my_location'});
+  if(address)params.set('dropoff[formatted_address]',address);
+  if(coords){params.set('dropoff[latitude]',String(coords.lat));params.set('dropoff[longitude]',String(coords.lng));}
+  return 'https://m.uber.com/ul/?'+params.toString();
+ }
+ if(provider==='bolt'){
+  const params=new URLSearchParams();
+  if(coords){params.set('destination_latitude',String(coords.lat));params.set('destination_longitude',String(coords.lng));}
+  if(address)params.set('destination_name',address);
+  const query=params.toString();
+  return query?('https://bolt.eu/ride/?'+query):ipaHotelMapsUrl(h,st);
+ }
+ return ipaHotelMapsUrl(h,st);
+}
+function ipaHotelRideButton(provider,h,st){
+ const url=ipaHotelRideUrl(provider,h,st);
+ if(!url)return '';
+ const label=provider==='uber'?'Uber':'Bolt';
+ const mark=provider==='uber'?'U':'B';
+ const target=ipaEscape(h?.name||st?.hotelName||'acomodação');
+ return `<button class="btn btn-light ipa-ride-btn ipa-ride-${provider}" data-external-route="${ipaEscape(url)}" aria-label="Abrir ${label} para ${target}"><span class="ipa-ride-mark" aria-hidden="true">${mark}</span><span>${label}</span></button>`;
 }
 function adminData(){const d=ipaDB()||{};d.clients=Array.isArray(d.clients)?d.clients:[];d.trips=Array.isArray(d.trips)?d.trips:[];d.payments=Array.isArray(d.payments)?d.payments:[];d.benefits=Array.isArray(d.benefits)?d.benefits:[];d.itineraryTemplates=Array.isArray(d.itineraryTemplates)?d.itineraryTemplates:[];d.placeCatalog=Array.isArray(d.placeCatalog)?d.placeCatalog:[];d.hotelCatalog=Array.isArray(d.hotelCatalog)?d.hotelCatalog:[];d.travelLeads=Array.isArray(d.travelLeads)?d.travelLeads:[];return d}
 function adminMoney(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0))}

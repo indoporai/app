@@ -1,0 +1,29 @@
+Indo por Aí — Beta 6.30.107
+
+Base: 6.30.106.
+
+Pacote consolidado com os ajustes solicitados mais recentes:
+
+1) Card de entrada / Antes da viagem
+- Mantido o cartão “Cidade já está esperando por você”.
+- A foto da cidade agora aparece com destaque visual mais claro, em efeito de marca d’água no lado direito do card.
+- Ampliei o reaproveitamento dos postcards já existentes para destinos como Porto, Braga, Liverpool e Manchester.
+
+2) Hospedagem do cliente
+- Adicionados botões rápidos no card da hospedagem:
+  - Google Maps
+  - Uber
+  - Bolt
+- Os links usam o endereço da hospedagem e, quando houver, também coordenadas geográficas.
+- O layout dos botões foi ajustado para desktop e mobile.
+
+3) Clima da viagem
+- Reforcei a renderização do bloco de clima para evitar que ele suma quando faltar alguma data ou contexto da etapa.
+- Quando a etapa ainda não tiver datas, o card aparece com orientação clara para cadastro das datas.
+- Mantida a lógica de previsão / histórico meteorológico existente.
+
+4) Cache / versão
+- Atualizadas referências de versão para reduzir risco de cache antigo no navegador/PWA.
+
+Observação
+- Estrutura, layout geral, fluxos e módulos aprovados foram preservados.
