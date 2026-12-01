@@ -1,0 +1,1 @@
+Beta 6.30.110 — Seletor de cidade ADM, inclusive multiplas cidades no mesmo pais. Nova seleção direta em Destinos/Etapas e Roteiro. Salvar etapa seleciona automaticamente a cidade cadastrada. Mantida base 6.30.109. Validar no Firebase real antes de usar em produção.

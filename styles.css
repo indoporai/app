@@ -2391,3 +2391,6 @@ body.hidden-nav .bottom-nav{display:none!important;}
 /* Beta 6.30.108 — créditos das fotografias no cartão de entrada */
 .v2-before-hero.ipa-destination-postcard .ipa-postcard-credit{display:inline-block;position:relative;z-index:3;color:rgba(255,255,255,.78);font-size:10px;line-height:1.3;margin-top:9px;text-decoration:underline;text-underline-offset:2px}
 .v2-before-hero.ipa-destination-postcard .ipa-postcard-credit:hover{color:#fff}
+
+/* Beta 6.30.110 - cidade ativa no mesmo país */
+.ipa110-route-stage-select{padding:13px 15px;margin:0 0 18px;border-radius:14px;background:#eaf6f7;border:1px solid #b9dfe0}.ipa110-route-stage-select label{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:800;color:#075667}.ipa110-route-stage-select select{flex:1;min-width:180px;border-radius:10px;border:1px solid #afd1d3;background:white;padding:10px;font:inherit}.ipa110-route-stage-select small{display:block;margin-top:7px;color:#486772}.admin-stage-card{gap:8px;flex-wrap:wrap}.admin-stage-card button{white-space:normal}
