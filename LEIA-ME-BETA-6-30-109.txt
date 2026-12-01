@@ -1,0 +1,7 @@
+Beta 6.30.109 — correção de roteiro multicidade dentro do mesmo país
+Base: Beta 6.30.108.
+- Botão Gerar/atualizar esta cidade permanece visível mesmo quando existem paradas cadastradas; excluir fica separado.
+- Identificação de dias por ID da etapa/cidade (não assumir primeira cidade do país).
+- Se o Banco de Lugares não tiver atrações da segunda cidade, apresenta aviso e preserva o roteiro existente.
+- Sem alterações em Google Maps, pagamentos, documentos e demais módulos.
+- Testes ao vivo no Firebase não realizados.

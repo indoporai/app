@@ -2542,14 +2542,15 @@ function ipaAdminCountry(t){const list=ipaTripCountries(t);return list.length<2?
 function ipaContextCountry(t){return ipaTripCountries(t).length<2?'':ipaSelectedCountry(t);}
 function ipaStageForDay(t,day){
  const stages=tripStages(t),country=String(day?.country||'').trim();
- if(country){const found=stages.find(st=>ipaSameCountry(st.country,country));if(found)return found;}
+ // O ID identifica a cidade, enquanto o país pode reunir várias etapas.
  const stageId=String(day?.stageId||day?.destinationStageId||'');
  if(stageId){const found=stages.find(st=>String(st.id)===stageId);if(found)return found;}
  const date=String(day?.date||'');
  if(date){const matches=stages.filter(st=>st.startDate&&st.endDate&&date>=st.startDate&&date<=st.endDate);if(matches.length===1)return matches[0];}
- const city=ipaNormText(day?.city||day?.destination||'');
+ const city=ipaNormText(day?.baseCity||day?.city||day?.destination||'');
  if(city){const matches=stages.filter(st=>ipaNormText(st.destination)===city||ipaNormText(st.destination).includes(city)||city.includes(ipaNormText(st.destination)));if(matches.length===1)return matches[0];}
- // Dias legados sem localização identificável ficam na visão geral, não no país errado.
+ // Evita atribuir automaticamente um dia à primeira cidade do mesmo país.
+ if(country){const matches=stages.filter(st=>ipaSameCountry(st.country,country));if(matches.length===1)return matches[0];}
  return stages.length===1?stages[0]:null;
 }
 function ipaCountryOfDay(t,day){return ipa70DayCountry(t,day)||ipaStageForDay(t,day)?.country||'';}
@@ -4593,6 +4594,10 @@ async function ipa70GenerateStage(tripId,index,dayOnly){
  const dayDestinations=entries.map(e=>{const old=(trip.itinerary||[]).find(d=>Number(d.day)===e.day),exc=old?.dayTrip;return {...e,city:exc?.city||e.city,country:exc?.country||e.country}});
  const travelBlocks=ipa70StageScheduleBlocks(trip,entries);
  const route=ipaGenerateCuratedRoute({destination:stage.destination,days:entries.length,dayDestinations,travelBlocks,children:prefs.children??lead?.children??0,pace:prefs.pace||lead?.pace||'equilibrado',interests:prefs.interests||lead?.interests||[],budget:Math.max(0,Number(prefs.budget||lead?.budget||0))/Math.max(1,stages.length),currency:prefs.currency||lead?.currency||'EUR',dayAttractionCounts:entries.map(e=>(trip.itinerary||[]).find(x=>x.day===e.day)?.attractionTarget||4),dayOrigins:entries.map(e=>ipa73OriginPoint(trip,e.day,e.city))});
+ if(!route.days?.some(day=>(day.places||[]).length)){
+  toast(`Nenhuma atração encontrada para ${stage.destination} no Banco de Lugares. Cadastre lugares dessa cidade no ADM antes de gerar; os demais roteiros foram preservados.`);
+  return;
+ }
  const generated=route.days.map((day,i)=>{const e=entries[i],old=(trip.itinerary||[]).find(x=>Number(x.day)===e.day),exc=old?.dayTrip;
   return {...day,day:e.day,date:e.date||old?.date||'',city:exc?.city||e.city,baseCity:e.city,routeOrigin:ipa70StartLocation(trip,e.day,e.city),country:e.country||ipa70CountryForCity(e.city),stageId:stage.id,dayTrip:exc||null,title:exc?.city?`Dia ${e.day} · Bate e volta a ${exc.city}`:`Dia ${e.day} · ${e.city}`,places:(day.places||[]).map((place,j)=>({...place,id:'ipa70-'+Date.now()+'-'+e.day+'-'+j,generatedByAI:true}))};
  });
@@ -4672,7 +4677,8 @@ function ipa77MissingStagesPanel(trip){
  if(!stage||i<0)return '';
  const entries=ipa84StageEntries(trip,stage);
  const count=(trip.itinerary||[]).filter(d=>entries.some(e=>Number(e.day)===Number(d.day))).reduce((n,d)=>n+normalizedPlaces(d).length,0);
- return `<div class="ipa77-unstarted-stages ipa84-stage-action"><div class="ipa77-unstarted-head"><b>${ipaEscape(stage.destination)} · ${ipaEscape(stage.country||'')}</b><small>${entries.length} dia(s) · ${count?'Roteiro cadastrado':'Aguardando geração'} · Comandos desta cidade</small></div><div class="ipa77-unstarted-grid"><article class="ipa77-unstarted-card"><div class="ipa80-city-identity"><span class="ipa80-city-flag">${countryFlagMarkup(stage.country||'')}</span><div class="ipa80-city-details"><strong>${ipaEscape(stage.destination)}</strong><small>${count} item(ns) cadastrados nesta etapa</small></div></div><button type="button" class="btn ${count?'btn-light ipa77-delete-stage':'btn-primary'}" ${count?`data-ipa73-clear-stage="${ipaEscape(trip.id)}:${i}"`:`data-ipa70-generate-stage="${ipaEscape(trip.id)}:${i}"`}>${count?'🗑 Excluir roteiro':'✨ Gerar esta cidade'}</button></article></div></div>`;
+ const genLabel=count?'↻ Gerar / atualizar esta cidade':'✨ Gerar esta cidade';
+ return `<div class="ipa77-unstarted-stages ipa84-stage-action"><div class="ipa77-unstarted-head"><b>${ipaEscape(stage.destination)} · ${ipaEscape(stage.country||'')}</b><small>${entries.length} dia(s) · ${count?'Roteiro cadastrado':'Aguardando geração'} · Comandos desta cidade</small></div><div class="ipa77-unstarted-grid"><article class="ipa77-unstarted-card"><div class="ipa80-city-identity"><span class="ipa80-city-flag">${countryFlagMarkup(stage.country||'')}</span><div class="ipa80-city-details"><strong>${ipaEscape(stage.destination)}</strong><small>${count} item(ns) cadastrados nesta etapa</small></div></div><button type="button" class="btn btn-primary" data-ipa70-generate-stage="${ipaEscape(trip.id)}:${i}" ${entries.length?'':'disabled'}>${genLabel}</button>${count?`<button type="button" class="btn btn-light ipa77-delete-stage" data-ipa73-clear-stage="${ipaEscape(trip.id)}:${i}">🗑 Excluir roteiro</button>`:''}</article></div></div>`;
 }
 function ipa77DayGenerationControls(trip,day){
  return '';
