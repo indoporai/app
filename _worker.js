@@ -679,6 +679,52 @@ async function ipaClimateDiscover(request,env){
  return new Response(JSON.stringify({ok:true,links,sources,disclaimer:'Links específicos encontrados em catálogos públicos; a disponibilidade e o acesso dependem da plataforma.'}),{headers:{'content-type':'application/json; charset=utf-8','cache-control':'public, max-age=3600, s-maxage=43200','x-content-type-options':'nosniff'}});
 }
 
+// Beta 6.30.111 — flags individuais da viagem, autenticadas e persistidas no servidor.
+// A coleção fica atrás do Worker; não requer permissões públicas do Firestore.
+async function ipaJourneyFlagApi(request,env,url){
+ try{
+  const identity=await ipaAdminIdentity(request,env);
+  if(!identity?.localId)return json({ok:false,error:'Faça login para salvar suas marcações.'},401);
+  const tripId=String(request.method==='GET'?url.searchParams.get('tripId')||'':(await request.clone().json().catch(()=>({}))).tripId||'');
+  if(!/^[a-zA-Z0-9_-]{3,120}$/.test(tripId))return json({ok:false,error:'Viagem inválida.'},400);
+  const token=await ipaGoogleServiceToken(env,'https://www.googleapis.com/auth/datastore');
+  const trip=await ipaFSGet(token,'trips',tripId);
+  if(!trip)return json({ok:false,error:'Viagem não encontrada.'},404);
+  const client=await ipaFSGet(token,'clients',String(trip.clientId||''));
+  if(!client)return json({ok:false,error:'Cadastro não encontrado.'},403);
+  if(identity.localId!==IPA_ADMIN_UID&&!ipaIdentityOwnsClient(identity,client))return json({ok:false,error:'Viagem não pertence a esta conta.'},403);
+  const raw=new TextEncoder().encode(identity.localId+'|'+tripId);
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+  const key=[...digest].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const docId='jf-'+key;
+  if(request.method==='GET'){
+   const saved=await ipaFSGet(token,'journeyPlaceFlags',docId);
+   return json({ok:true,tripId,places:saved?.places||{}});
+  }
+  if(request.method!=='POST')return json({ok:false,error:'Método não permitido.'},405);
+  const body=await request.json().catch(()=>({}));
+  const dayNo=Number(body.dayNo),placeId=String(body.placeId||'');
+  if(!Number.isInteger(dayNo)||dayNo<1||dayNo>500||!placeId||placeId.length>140)return json({ok:false,error:'Local inválido.'},400);
+  const patch=body.state;
+  if(!patch||typeof patch!=='object'||Array.isArray(patch))return json({ok:false,error:'Estado inválido.'},400);
+  const allowed=['checked','reaction','rating','note','updatedAt'];
+  if(Object.keys(patch).some(k=>!allowed.includes(k)))return json({ok:false,error:'Campos inválidos.'},400);
+  const state={dayNo,placeId,checked:patch.checked===true,reaction:['up','down'].includes(patch.reaction)?patch.reaction:'',rating:Math.max(0,Math.min(5,Math.round(Number(patch.rating)||0))),note:String(patch.note||'').slice(0,1000),updatedAt:new Date().toISOString()};
+  const placeDigest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dayNo+'|'+placeId)));
+  const placeKey='p'+[...placeDigest].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const base=`${IPA_ACCESS_ROOT}/journeyPlaceFlags/${docId}`;
+  const target=new URL(base);
+  // Máscara pontual evita sobrescrever as marcações de outros passeios.
+  target.searchParams.append('updateMask.fieldPaths','places.'+placeKey);
+  target.searchParams.append('updateMask.fieldPaths','uid');
+  target.searchParams.append('updateMask.fieldPaths','tripId');
+  const bodyFields={uid:ipaFSField(identity.localId),tripId:ipaFSField(tripId),places:ipaFSField({[placeKey]:state})};
+  const resp=await fetch(target,{method:'PATCH',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({fields:bodyFields})});
+  if(!resp.ok){console.error('Journey flags write:',resp.status);return json({ok:false,error:'Falha ao confirmar marcação no Firebase.'},502)}
+  return json({ok:true,tripId,place:state});
+ }catch(e){console.error('Journey flags:',e?.message||e);return json({ok:false,error:'Serviço de marcações temporariamente indisponível.'},502)}
+}
+
 // Beta 6.30.62 — Viajar Juntos: autorização sempre no Worker, nunca no navegador.
 // Não ativar publicação sem confirmar as regras do Firestore no projeto real.
 const IPA_SHARED_COLLECTION='sharedTripMedia';
@@ -856,6 +902,7 @@ export default {
       }catch(e){console.error('Experiências indisponíveis',e?.message);return json({ok:false,experiences:[]},503)}
     }
     if ((url.pathname === '/api/shared-trip/groups' && request.method==='GET')||(url.pathname === '/api/shared-trip/media'&&['GET','POST','DELETE'].includes(request.method))||(url.pathname === '/api/shared-trip/file'&&request.method==='GET'))return ipaSharedTripApi(request,env,url);
+    if (url.pathname === "/api/client/journey-place" && (request.method === "POST" || request.method === "GET")) return ipaJourneyFlagApi(request,env,url);
     if (url.pathname === "/api/client/access" && (request.method === "POST" || request.method === "GET")) return ipaAccessRequest(request,env);
     if (url.pathname === "/api/admin/payment-email" && (request.method === "GET" || request.method === "POST")) return json({ok:false,error:"A configuração do e-mail é fixa desde a Beta 6.30.33."},410);
     if (url.pathname === "/api/admin/reconcile-pix" && request.method === "POST") return ipaAdminReconcilePix(request,env);

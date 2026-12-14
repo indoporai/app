@@ -428,6 +428,22 @@ async function loadClientExperience(){
     payments=snap.docs.map(d=>({id:d.id,...d.data()}));
   }catch(e){console.warn("Pagamentos indisponíveis",e);}
 
+  // Carrega estados por conta e viagem, não por dispositivo; falhas de rede não limpam o cache local.
+  const journeyPlaces={};
+  let journeyFlagsComplete=true;
+  for(const trip of trips){
+    try{
+      const token=await currentUser.getIdToken();
+      const response=await fetch('/api/client/journey-place?tripId='+encodeURIComponent(trip.id),{headers:{authorization:'Bearer '+token},cache:'no-store'});
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw Error(payload.error||'Falha ao consultar as marcações');
+      for(const row of Object.values(payload.places||{})){
+        if(!row||!row.placeId||!Number.isInteger(Number(row.dayNo)))continue;
+        journeyPlaces[[trip.id,row.dayNo,row.placeId].join(':')]={checked:row.checked===true,reaction:row.reaction||'',rating:Number(row.rating)||0,note:row.note||'',updatedAt:row.updatedAt||''};
+      }
+    }catch(error){journeyFlagsComplete=false;console.warn('Marcações da viagem indisponíveis:',error?.message||error)}
+  }
+
   let benefits=[];
   try{benefits=await readCollection("benefits");}
   catch(e){console.warn("Benefícios indisponíveis",e);}
@@ -467,10 +483,30 @@ async function loadClientExperience(){
     benefits,
     memories,
     tripDocuments,
-    recommendations
+    recommendations,
+    journeyPlaces,
+    journeyFlagsComplete
   };
 
   if(window.IPAData?.replaceFromCloud)window.IPAData.replaceFromCloud(cloudData);
+  // Recupera estados legados locais (anteriores à integração) e gravações pendentes
+  // apenas desta mesma conta. Nunca substitui registros já confirmados na nuvem.
+  const localRows=window.IPAData?.getAll?.().journeyPlaces||{};
+  if(journeyFlagsComplete){
+    const missing=Object.entries(localRows).filter(([k,v])=>v&&trips.some(t=>k.startsWith(String(t.id)+':'))&&( !journeyPlaces[k] || (v.pendingSync===true&&String(v.updatedAt||'')>String(journeyPlaces[k]?.updatedAt||'')) )).slice(0,120);
+    if(missing.length){
+      void (async()=>{
+        for(const [k,v] of missing){
+          const parts=k.split(':'),tripId=parts.shift(),dayNo=parts.shift(),placeId=parts.join(':');
+          if(!tripId||!placeId||!Number.isInteger(Number(dayNo)))continue;
+          try{
+            await window.IPAFirebase.saveJourneyPlaceConfirmed(tripId,dayNo,placeId,v);
+            window.IPAData?.markJourneyPlaceSynced?.(tripId,dayNo,placeId,v.updatedAt);
+          }catch(e){console.warn('Marcação pendente para sincronização:',e?.message||e)}
+        }
+      })();
+    }
+  }
 
   localStorage.setItem("ipa-active-client-id",client.id);
   localStorage.setItem("ipa-active-trip-id",chosenTrip.id);
@@ -1183,6 +1219,14 @@ window.IPAFirebase = {
     if(!snap.exists() || JSON.stringify(snap.data().itinerary||[])!==JSON.stringify(itinerary))
       throw new Error('A alteração ainda não foi confirmada no Firebase.');
     return true;
+  },
+  async saveJourneyPlaceConfirmed(tripId,dayNo,placeId,placeState){
+    if(!currentUser)throw new Error('Faça login para salvar seus passeios.');
+    const token=await currentUser.getIdToken();
+    const response=await fetch('/api/client/journey-place',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({tripId:String(tripId),dayNo:Number(dayNo),placeId:String(placeId),state:placeState}),cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível salvar suas marcações.');
+    return result.place;
   },
   async syncNow(){
     if(!currentUser) throw new Error("Faça login primeiro.");

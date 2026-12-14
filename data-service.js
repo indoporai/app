@@ -105,7 +105,8 @@ window.IPAData={
  togglePrep(section,index){const d=readData();if(d.prep[section]?.[index])d.prep[section][index].done=!d.prep[section][index].done;writeData(d)},
  saveVisitReview(id,patch){const d=readData();if(!d.visitReviews)d.visitReviews={};d.visitReviews[id]={...(d.visitReviews[id]||{visited:false,stars:0,note:""}),...patch};writeData(d);return d.visitReviews[id]},
  addRating(id,stars,tip){const d=readData();const r=d.ratings[id];if(!r)return;const total=r.score*r.count+stars;r.count+=1;r.score=Math.round((total/r.count)*10)/10;if(tip)r.tips.unshift(tip);writeData(d)},
- saveJourneyPlace(tripId,dayNo,placeId,patch){const d=readData();d.journeyPlaces=d.journeyPlaces||{};const k=[tripId,dayNo,placeId].join(":");d.journeyPlaces[k]={...(d.journeyPlaces[k]||{}),...patch,updatedAt:new Date().toISOString()};writeData(d);return d.journeyPlaces[k]},
+ saveJourneyPlace(tripId,dayNo,placeId,patch){const d=readData();d.journeyPlaces=d.journeyPlaces||{};const k=[tripId,dayNo,placeId].join(":");d.journeyPlaces[k]={...(d.journeyPlaces[k]||{}),...patch,updatedAt:new Date().toISOString(),pendingSync:true};writeData(d);return d.journeyPlaces[k]},
+ markJourneyPlaceSynced(tripId,dayNo,placeId,updatedAt){const d=readData(),k=[tripId,dayNo,placeId].join(":");const row=d.journeyPlaces?.[k];if(row&&row.updatedAt===updatedAt){row.pendingSync=false;writeData(d);return true;}return false},
  addMemory(memory){const d=readData();d.memories=d.memories||[];memory.id=memory.id||("mem-"+Date.now()+"-"+Math.random().toString(36).slice(2,6));memory.createdAt=memory.createdAt||new Date().toISOString();d.memories.unshift(memory);writeData(d);return memory},
  createConciergeRequest(req){const d=readData();d.conciergeRequests=d.conciergeRequests||[];req.id=req.id||("conc-"+Date.now());req.status=req.status||"Enviado";req.createdAt=new Date().toISOString();d.conciergeRequests.unshift(req);writeData(d);return req},
  addRecommendation(rec){const d=readData();d.recommendations=d.recommendations||[];rec.id=rec.id||("rec-"+Date.now());rec.createdAt=new Date().toISOString();d.recommendations.unshift(rec);writeData(d);return rec},
@@ -171,6 +172,19 @@ window.IPAData={
       const merged=new Map(scoped.filter(m=>m.id).map(m=>[String(m.id),m]));
       cloud.forEach(m=>{if(m.id)merged.set(String(m.id),m)});
       return [...merged.values()].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+    })(),
+    journeyPlaces:(()=>{
+      // Só reaproveitar dados locais quando pertencem à mesma conta/viagem;
+      // dados confirmados no servidor têm precedência sobre o cache.
+      const cid=String(incoming.activeClientId||incoming.client?.id||'');
+      const previousCid=localStorage.getItem('ipa-active-client-id')||'';
+      const old=previousCid===cid ? (readData().journeyPlaces||{}) : {};
+      const validIds=new Set((incoming.trips||[]).map(t=>String(t.id)));
+      const safe=Object.fromEntries(Object.entries(old).filter(([k])=>validIds.has(k.split(':')[0])));
+      const remote=incoming.journeyPlaces||{};
+      // Gravações ainda não confirmadas não são descartadas por um refresh.
+      const pending=Object.fromEntries(Object.entries(safe).filter(([,v])=>v?.pendingSync===true));
+      return {...safe,...remote,...pending};
     })(),
     recommendations:Array.isArray(incoming.recommendations)?incoming.recommendations:[],
     conciergeRequests:Array.isArray(incoming.conciergeRequests)?incoming.conciergeRequests:[],

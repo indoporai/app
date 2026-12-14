@@ -1,0 +1,12 @@
+Indo por Aí — Beta 6.30.111 | Persistência de visitados e curtidas
+Base: 6.30.110
+
+Correção: controles "Visitei", "Curti" e "Não curti" deixaram de depender exclusivamente do localStorage.
+- API autenticada /api/client/journey-place no Worker Cloudflare, com autorização por cliente/viagem.
+- Um documento por usuário e viagem, uma chave por dia/local; somente a chave alterada é escrita.
+- Cliente carrega os estados da nuvem ao entrar em qualquer dispositivo.
+- Cache local preservado em falhas de rede e para o mesmo cliente/viagem.
+- Mensagem clara quando a gravação no Firebase falha; não afirmar sucesso silencioso.
+- Incluída serialização de gravações rápidas por local.
+
+Validar na implantação: publicar _worker.js junto com os demais arquivos, marcar lugar visitado e curtir, atualizar a página, sair/entrar e abrir no segundo dispositivo. A correção não recupera registros que existiram somente em um navegador apagado.

@@ -1259,23 +1259,26 @@ function bind(){
  document.querySelectorAll('[data-open-movie]').forEach(btn=>btn.onclick=()=>openTravelMovie());
  document.querySelectorAll('[data-open-album]').forEach(btn=>btn.onclick=()=>{state.route='memories';render();});
 
- document.querySelectorAll('[data-journey-check]').forEach(btn=>btn.onclick=()=>{
+ document.querySelectorAll('[data-journey-check]').forEach(btn=>btn.onclick=async()=>{
    const [tripId,dayNo,placeId]=btn.dataset.journeyCheck.split('|');
-   const d=ipaDB(),k=[tripId,dayNo,placeId].join(':'),current=d.journeyPlaces?.[k]||{};
-   IPAData.saveJourneyPlace(tripId,dayNo,placeId,{checked:!current.checked});
-   toast(!current.checked?'Check realizado ✓':'Check removido');render();
+   const k=[tripId,dayNo,placeId].join(':'),current=ipaDB().journeyPlaces?.[k]||{};
+   const next=IPAData.saveJourneyPlace(tripId,dayNo,placeId,{checked:!current.checked});
+   render();
+   try{await ipaConfirmJourneyState(tripId,dayNo,placeId,next);IPAData.markJourneyPlaceSynced(tripId,dayNo,placeId,next.updatedAt);toast(next.checked?'Visitado salvo ✓':'Visita desmarcada e salva ✓')}
+   catch(e){toast('Marcação salva neste aparelho, mas ainda não confirmada no Firebase. '+(e?.message||''))}
  });
- document.querySelectorAll('[data-journey-reaction]').forEach(btn=>btn.onclick=()=>{
+ document.querySelectorAll('[data-journey-reaction]').forEach(btn=>btn.onclick=async()=>{
    const [tripId,dayNo,placeId,reaction]=btn.dataset.journeyReaction.split('|');
-   const key=[tripId,dayNo,placeId].join(':'),current=ipaDB().journeyPlaces?.[key]||{};
-   const next=current.reaction===reaction?'':reaction;
-   IPAData.saveJourneyPlace(tripId,dayNo,placeId,{reaction:next});
+   const k=[tripId,dayNo,placeId].join(':'),current=ipaDB().journeyPlaces?.[k]||{};
+   const nextReaction=current.reaction===reaction?'':reaction;
+   const next=IPAData.saveJourneyPlace(tripId,dayNo,placeId,{reaction:nextReaction});
    const scope=btn.closest('.ipa-place-feedback')||btn.parentElement;
    scope?.querySelectorAll('[data-journey-reaction]').forEach(b=>{
-     const active=!!next&&b.dataset.journeyReaction.endsWith('|'+next);
+     const active=!!nextReaction&&b.dataset.journeyReaction.endsWith('|'+nextReaction);
      b.classList.toggle('selected',active);b.setAttribute('aria-pressed',active?'true':'false');
    });
-   toast(next?(next==='up'?'Você curtiu este passeio 👍':'Você não curtiu este passeio 👎'):'Opinião removida');
+   try{await ipaConfirmJourneyState(tripId,dayNo,placeId,next);IPAData.markJourneyPlaceSynced(tripId,dayNo,placeId,next.updatedAt);toast(nextReaction?(nextReaction==='up'?'Curtida salva ✓':'Opinião salva ✓'):'Opinião removida e salva ✓')}
+   catch(e){toast('Opinião salva neste aparelho, mas ainda não confirmada no Firebase. '+(e?.message||''))}
  });
  document.querySelectorAll('[data-journey-rate]').forEach(btn=>{
    btn.onclick=(ev)=>{
@@ -5214,6 +5217,17 @@ function ipaBindProspectForm(){
    setTimeout(()=>{const b=document.querySelector('#openSavedWhatsapp');if(b)b.onclick=()=>window.location.href=j.url;window.location.href=j.url},120);
   }catch(e){console.error(e);toast(e.message||'Pedido salvo, mas não foi possível abrir o WhatsApp');send.disabled=false;send.textContent='Enviar meu pedido'}
  };
+}
+// Enfileira por local para evitar que dois toques rápidos cheguem fora de ordem.
+const ipaJourneySaveQueues=new Map();
+function ipaConfirmJourneyState(tripId,dayNo,placeId,state){
+ const key=[tripId,dayNo,placeId].join(':');
+ const prior=ipaJourneySaveQueues.get(key)||Promise.resolve();
+ const task=prior.catch(()=>{}).then(()=>window.IPAFirebase?.saveJourneyPlaceConfirmed?.(tripId,dayNo,placeId,state)
+   ??Promise.reject(new Error('Firebase ainda não está disponível.')));
+ ipaJourneySaveQueues.set(key,task);
+ task.finally(()=>{if(ipaJourneySaveQueues.get(key)===task)ipaJourneySaveQueues.delete(key)}).catch(()=>{});
+ return task;
 }
 function ipaJourneyFeedbackHtml(tripId,dayNo,placeId,placeName,mapTarget){
  const key=[tripId,dayNo,placeId].join(':');
