@@ -1,0 +1,9 @@
+Indo por Aí · Beta 6.30.112
+Base: 6.30.111.
+1. Corrige a validação das marcações de visitado/curtir e estrelas, removendo pendingSync dos pedidos ao Firebase. Não mostra sucesso sem retorno do servidor.
+2. Sessão com expiração após 48 horas desde o login Firebase; revalidação periódica e ao retornar ao app.
+3. Explorar → Indicar um lugar: sugestão manual na rota pessoal. Compartilhamento opcional (checkbox) envia para fila protegida no Firebase; uso noutros roteiros depende de aprovação do ADM.
+4. ADM → Banco de Lugares → Avaliar dicas de clientes. Aprovar cadastra o lugar no catálogo com selo Dica real de viajante para futuras gerações.
+5. Sugestões enviadas são recuperadas para a mesma conta. Dicas privadas locais ficam apenas neste aparelho.
+
+VALIDAÇÃO: inspeção e verificação sintática; é necessário testar autenticação, gravação e geração em ambiente publicado.

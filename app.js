@@ -1211,6 +1211,20 @@ function bind(){
   }catch(e){IPAData.updateTrip(tripId,{itinerary:old});b.disabled=false;toast('Erro ao excluir: '+(e.message||e));}
 
  });
+ document.querySelectorAll('[data-admin-traveler-tips]').forEach(btn=>btn.onclick=async()=>{
+  btn.disabled=true;
+  try{
+   const rows=await window.IPAFirebase.travelerTips('pending');
+   showModal(`<span class="eyebrow">💚 DICAS DE CLIENTES</span><h2>Avaliar recomendações reais</h2><p>Somente dicas aprovadas serão adicionadas ao Banco de Lugares e poderão entrar em novos roteiros.</p><div class="ipa-tip-admin-list">${rows.length?rows.map(t=>`<article><b>${ipaEscape(t.name)}</b><small>${ipaEscape(t.city)} · ${ipaEscape(t.country)}</small><p>${ipaEscape(t.address)}${t.description?' · '+ipaEscape(t.description):''}</p><button class="btn btn-primary" data-review-traveler-tip="${ipaEscape(t.id)}:approved">Aprovar e cadastrar</button> <button class="btn btn-light" data-review-traveler-tip="${ipaEscape(t.id)}:rejected">Rejeitar</button></article>`).join(''):'<p>Não há dicas aguardando análise.</p>'}</div>`);
+   document.querySelectorAll('[data-review-traveler-tip]').forEach(b=>b.onclick=async()=>{
+    const [id,decision]=b.dataset.reviewTravelerTip.split(':');
+    b.disabled=true;
+    try{const result=await window.IPAFirebase.reviewTravelerTip(id,decision);if(result.catalogPlace&&!adminData().placeCatalog.some(p=>p.id===result.catalogPlace.id))IPAData.addCatalogPlace(result.catalogPlace);b.closest('article')?.remove();toast(decision==='approved'?'Dica aprovada e adicionada ao Banco de Lugares ✓':'Dica rejeitada ✓');}
+    catch(e){b.disabled=false;toast('Falha na análise: '+(e?.message||'erro'))}
+   });
+  }catch(e){toast('Não foi possível carregar dicas: '+(e?.message||'erro'))}
+  finally{btn.disabled=false}
+ });
  document.querySelectorAll('[data-admin-place-edit]').forEach(b=>b.onclick=()=>{
   const tripId=b.dataset.trip,dayNumber=Number(b.dataset.day),index=Number(b.dataset.index);
   const trip=(adminData().trips||[]).find(t=>t.id===tripId);
@@ -1265,7 +1279,7 @@ function bind(){
    const next=IPAData.saveJourneyPlace(tripId,dayNo,placeId,{checked:!current.checked});
    render();
    try{await ipaConfirmJourneyState(tripId,dayNo,placeId,next);IPAData.markJourneyPlaceSynced(tripId,dayNo,placeId,next.updatedAt);toast(next.checked?'Visitado salvo ✓':'Visita desmarcada e salva ✓')}
-   catch(e){toast('Marcação salva neste aparelho, mas ainda não confirmada no Firebase. '+(e?.message||''))}
+   catch(e){console.warn('Marcação pendente de sincronização:',e);toast(ipaJourneySyncErrorMessage(e))}
  });
  document.querySelectorAll('[data-journey-reaction]').forEach(btn=>btn.onclick=async()=>{
    const [tripId,dayNo,placeId,reaction]=btn.dataset.journeyReaction.split('|');
@@ -1278,7 +1292,7 @@ function bind(){
      b.classList.toggle('selected',active);b.setAttribute('aria-pressed',active?'true':'false');
    });
    try{await ipaConfirmJourneyState(tripId,dayNo,placeId,next);IPAData.markJourneyPlaceSynced(tripId,dayNo,placeId,next.updatedAt);toast(nextReaction?(nextReaction==='up'?'Curtida salva ✓':'Opinião salva ✓'):'Opinião removida e salva ✓')}
-   catch(e){toast('Opinião salva neste aparelho, mas ainda não confirmada no Firebase. '+(e?.message||''))}
+   catch(e){console.warn('Opinião pendente de sincronização:',e);toast(ipaJourneySyncErrorMessage(e))}
  });
  document.querySelectorAll('[data-journey-rate]').forEach(btn=>{
    btn.onclick=(ev)=>{
@@ -2818,7 +2832,7 @@ function ipaPlacePhotoHtml(place,cls=''){
 }
 function ipaClientDayPlaces(t,day){
  const official=normalizedPlaces(day);
- const personal=ipaGetPersonalRoute(t,day.day).map((p,i)=>({id:p.id||`personal-${i}`,name:p.name||'Descoberta',address:p.address||'',note:'✨ Adicionado por você',personal:true}));
+ const personal=ipaGetPersonalRoute(t,day.day).map((p,i)=>({...p,id:p.id||`personal-${i}`,name:p.name||'Descoberta',address:p.address||'',note:p.description||'✨ Adicionado por você',personal:true}));
  const all=[...official,...personal];
  let saved=[];try{saved=JSON.parse(localStorage.getItem('ipa-order-'+(window.IPAFirebase?.user?.uid||'visitor')+'-'+t.id+'-'+day.day)||'[]')}catch(e){}
  if(!Array.isArray(saved)||!saved.length)return all;
@@ -4302,7 +4316,7 @@ function adminTransport(){return adminPlaces(true)}
 function adminPlaces(transport=false){
  const d=adminData(), places=(d.placeCatalog||[]).filter(p=>ipa76IsTransportCatalogPlace(p)===transport);
  const cities=[...new Set(places.map(p=>p.city).filter(Boolean))], countries=[...new Set(places.map(p=>p.country).filter(Boolean))], located=places.filter(p=>Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lng))).length;
- return `<div class="ipa-admin-head"><div><span class="eyebrow">CURADORIA INDO POR AÍ</span><h1>${transport?'Banco de Deslocamentos':'Banco de Lugares'}</h1><p>${transport?'Cadastre aeroportos, estações, rodoviárias e terminais. Registros antigos permanecem no Firebase e aparecem aqui automaticamente.':'Cadastre apenas atrações, museus, restaurantes e passeios para o motor de roteiros.'}</p></div><button class="btn btn-primary" data-admin-new-place>+ ${transport?'Novo deslocamento':'Novo lugar'}</button></div>
+ return `<div class="ipa-admin-head"><div><span class="eyebrow">CURADORIA INDO POR AÍ</span><h1>${transport?'Banco de Deslocamentos':'Banco de Lugares'}</h1><p>${transport?'Cadastre aeroportos, estações, rodoviárias e terminais. Registros antigos permanecem no Firebase e aparecem aqui automaticamente.':'Cadastre apenas atrações, museus, restaurantes e passeios para o motor de roteiros.'}</p></div><div class="ipa-tip-admin-actions">${transport?'':'<button type="button" class="btn btn-light" data-admin-traveler-tips>💚 Avaliar dicas de clientes</button>'}<button class="btn btn-primary" data-admin-new-place>+ ${transport?'Novo deslocamento':'Novo lugar'}</button></div></div>
  <div class="catalog-summary catalog-summary-visual"><div><span>📍</span><strong>${places.length}</strong><small>${transport?'Terminais':'Lugares'}</small></div><div><span>🌎</span><strong>${countries.length}</strong><small>Países</small></div><div><span>🏙️</span><strong>${cities.length}</strong><small>Destinos</small></div><div><span>🎯</span><strong>${places.length?Math.round(located/places.length*100):0}%</strong><small>Geolocalizados <em>${located}/${places.length}</em></small></div></div>
  ${ipaCountryDashboard(places,'places')}
  <section class="ipa-admin-panel"><div class="section-head"><div><span class="eyebrow">CATÁLOGO DE LOCAIS</span><h2>${transport?'Terminais e deslocamentos cadastrados':'Atrações e passeios cadastrados'}</h2></div></div>
@@ -5220,6 +5234,11 @@ function ipaBindProspectForm(){
 }
 // Enfileira por local para evitar que dois toques rápidos cheguem fora de ordem.
 const ipaJourneySaveQueues=new Map();
+function ipaJourneySyncErrorMessage(error){
+ const msg=String(error?.message||'');
+ if(/login|sess[aã]o|401|autentic/i.test(msg))return 'Sua sessão precisa ser renovada para confirmar a marcação. A alteração continua neste aparelho.';
+ return 'Marcação guardada neste aparelho. A sincronização será tentada novamente quando o serviço estiver disponível.';
+}
 function ipaConfirmJourneyState(tripId,dayNo,placeId,state){
  const key=[tripId,dayNo,placeId].join(':');
  const prior=ipaJourneySaveQueues.get(key)||Promise.resolve();
@@ -5482,11 +5501,11 @@ function tripView(){
  const day=days.find(x=>Number(x.day)===dayNumber)||{day:1,title:"Roteiro em preparação",places:[]};
  const places=ipaClientDayPlaces(t,day);
  const country=ipaContextCountry(t)||tripCountry(t),flag=country===IPA_ALL_COUNTRIES?'🌍':countryFlag(country);
- const rows=places.map((p,index)=>`<article class="itinerary-item dynamic-itinerary-item ipa-reorder-item ${p.personal?'ipa-personal-place-card':''}"><span class="ipa-order-number">${index+1}</span>${ipaPlacePhotoHtml(p,'ipa-itinerary-thumbnail')}<span class="itinerary-copy"><div class="ipa-itinerary-copy-head"><b>${ipaEscape(p.name)}${p.personal?' <em class="personal-route-inline">Sua descoberta</em>':''}</b>${p.category?`<span class="chip">${ipaEscape(p.category)}</span>`:''}</div><small class="ipa-itinerary-address">📍 ${ipaEscape(p.address||'Local do passeio')}</small>${p.note?`<div class="ipa-place-client-note"><strong>📝 Observação</strong><span>${ipaEscape(p.note)}</span></div>`:''}${(p.smartTip||p.tip)?`<div class="ipa-place-client-tip"><strong>💡 Dica Indo por Aí</strong><span>${ipaEscape(p.smartTip||p.tip)}</span></div>`:''}${ipaJourneyFeedbackHtml(t.id,day.day,p.id||index,p.name,(p.address||p.name)+', '+country)}</span><span class="ipa-move-controls"><button type="button" data-move-place="${index}:up" ${index===0?'disabled':''} aria-label="Subir passeio">↑</button><button type="button" data-move-place="${index}:down" ${index===places.length-1?'disabled':''} aria-label="Descer passeio">↓</button></span></article>`).join('');
+ const rows=places.map((p,index)=>`<article class="itinerary-item dynamic-itinerary-item ipa-reorder-item ${p.personal?'ipa-personal-place-card':''}"><span class="ipa-order-number">${index+1}</span>${ipaPlacePhotoHtml(p,'ipa-itinerary-thumbnail')}<span class="itinerary-copy"><div class="ipa-itinerary-copy-head"><b>${ipaEscape(p.name)}${p.clientRecommended?' <em class="personal-route-inline">💚 Dica real de viajante</em>':p.clientTip?' <em class="personal-route-inline">💚 Minha dica</em>':p.personal?' <em class="personal-route-inline">Sua descoberta</em>':''}</b>${p.category?`<span class="chip">${ipaEscape(p.category)}</span>`:''}</div><small class="ipa-itinerary-address">📍 ${ipaEscape(p.address||'Local do passeio')}</small>${p.note?`<div class="ipa-place-client-note"><strong>📝 Observação</strong><span>${ipaEscape(p.note)}</span></div>`:''}${(p.smartTip||p.tip)?`<div class="ipa-place-client-tip"><strong>💡 Dica Indo por Aí</strong><span>${ipaEscape(p.smartTip||p.tip)}</span></div>`:''}${ipaJourneyFeedbackHtml(t.id,day.day,p.id||index,p.name,(p.address||p.name)+', '+country)}</span><span class="ipa-move-controls"><button type="button" data-move-place="${index}:up" ${index===0?'disabled':''} aria-label="Subir passeio">↑</button><button type="button" data-move-place="${index}:down" ${index===places.length-1?'disabled':''} aria-label="Descer passeio">↓</button></span></article>`).join('');
  const route=ipaFullClientMapsUrl(places,t);
  return `${ipaTripSwitchSection()}${ipa84CityNavigation(t)}${ipa84StageTimelineHtml(t,ipa84SelectedStage(t))}${!state.previewFromAdmin&&ipa88PushConfigured()?`<section class="section ipa88-push-optin"><span class="eyebrow">🔔 ALERTAS DA VIAGEM</span><p>Ative notificações de roteiros, mensagens e deslocamentos.</p><button type="button" class="btn btn-light" id="ipa88EnablePush">🔔 Ativar notificações</button></section>`:''}<section class="hero personalized-trip-hero"><span class="eyebrow">Minha viagem</span><h1>${t.name} ${flag}</h1><p>${ipaCountryHeading(t)}, ${country===IPA_ALL_COUNTRIES?'Todos os destinos':country} · ${days.length} dias de roteiro</p><div class="hero-actions">${route?`<button class="btn btn-light" data-ipa-full-route="trip">Abrir rota no Google Maps</button>`:''}<button class="btn btn-primary" data-go="explore">Ver mapa do dia</button></div></section>
  <section class="section itinerary-days"><div class="day-strip">${days.map(x=>`<button class="day-pill ${Number(x.day)===dayNumber?'active':''}" data-day="${x.day}"><small>Dia</small><strong>${x.day}</strong></button>`).join('')}</div></section>
- <section class="section"><div class="section-head"><div><span class="eyebrow">Roteiro do dia</span><h2>${ipaEscape(day.title)}</h2>${ipaDayCity(t,day)?`<small class="ipa-day-location">📍 ${ipaEscape(ipaDayCity(t,day))}</small>`:''}</div><span class="chip">${places.length} locais</span></div><div class="ipa-reorder-hint">Use as setas para mudar a ordem dos passeios. A rota acompanhará sua escolha.</div><div class="itinerary-list">${rows||'<p>Nenhum local cadastrado neste dia.</p>'}</div></section>`;
+ <section class="section"><div class="section-head"><div><span class="eyebrow">Roteiro do dia</span><h2>${ipaEscape(day.title)}</h2>${ipaDayCity(t,day)?`<small class="ipa-day-location">📍 ${ipaEscape(ipaDayCity(t,day))}</small>`:''}</div><span class="chip">${places.length} locais</span></div><div class="ipa-reorder-hint">Use as setas para mudar a ordem dos passeios. A rota acompanhará sua escolha.</div><div class="itinerary-list">${rows||'<p>Nenhum local cadastrado neste dia.</p>'}</div><div class="ipa-traveler-tip-route-action"><button type="button" class="btn btn-light ipa-traveler-tip-open" data-add-traveler-tip="1">📍 + Indicar um lugar que conheci</button></div></section>`;
 }
 
 function ipaPersonalRouteKey(t,dayNo){
@@ -5507,7 +5526,7 @@ function ipaPersonalRouteBlock(t,day,official){
  if(!personal.length)return `<div class="personal-route-empty"><span>✨</span><div><b>Sua rota pessoal ainda não tem descobertas</b><small>Adicione uma Dica Inteligente e ela aparecerá aqui.</small></div></div>`;
  const base=(official||[]).length;
  return `<div class="personal-route-added"><div class="personal-route-title"><span>✨ Adicionados por você</span><small>${personal.length} descoberta${personal.length>1?'s':''}</small></div>
- ${personal.map((p,i)=>`<div class="route-stop personal-stop"><span>${String.fromCharCode(65+base+i)}</span><div><b>${ipaEscape(p.name||'Lugar')}</b><small>${ipaEscape(p.address||'Dica inteligente')}${p.duration?' · ⏱ '+ipaEscape(p.duration):''}${ipa73IsFixedStop(p)&&p.time?' · '+ipaEscape(p.time):''} · ${p.experienceId?'experiência planejada (não reservada)':'rota pessoal'}</small></div><button class="personal-route-remove" data-remove-smart-route="${encodeURIComponent(p.id||p.name||String(i))}" aria-label="Remover">×</button></div>`).join('')}</div>`;
+ ${personal.map((p,i)=>`<div class="route-stop personal-stop"><span>${String.fromCharCode(65+base+i)}</span><div><b>${ipaEscape(p.name||'Lugar')}</b><small>${ipaEscape(p.address||'Dica inteligente')}${p.clientTip?' · 💚 Minha dica de viajante':''}${p.duration?' · ⏱ '+ipaEscape(p.duration):''}${ipa73IsFixedStop(p)&&p.time?' · '+ipaEscape(p.time):''} · ${p.experienceId?'experiência planejada (não reservada)':'rota pessoal'}</small></div><button class="personal-route-remove" data-remove-smart-route="${encodeURIComponent(p.id||p.name||String(i))}" aria-label="Remover">×</button></div>`).join('')}</div>`;
 }
 function exploreView(){
  const t=activeTrip();
@@ -5528,6 +5547,7 @@ function exploreView(){
  <div class="smart-filter-row"><button data-smart-filter="cafe">☕ Cafés</button><button data-smart-filter="restaurant">🍽️ Restaurantes</button><button data-smart-filter="bar">🍸 Bares</button><button data-smart-filter="shopping">🛍️ Compras</button><button data-smart-filter="tourist attraction">📸 Surpreenda-me</button></div>
  <div id="smartTipsResults" class="smart-tips-results"><div class="smart-loading"><span>✨</span><div><b>Buscando sugestões para ${ipaCountryHeading(t)}…</b><small>Selecionamos lugares fora do roteiro do dia.</small></div></div></div></section>
  ${admTips.length?`<section class="section"><div class="section-head"><div><span class="eyebrow">CURADORIA INDO POR AÍ</span><h2>Dicas cadastradas pelo ADM</h2></div></div><div class="smart-tips-results">${admTips.slice(0,6).map(p=>smartTipCard(p,t,places)).join('')}</div></section>`:''}
+ <section class="section"><button type="button" class="btn btn-primary ipa-traveler-tip-open" data-add-traveler-tip="1">📍 + Indicar um lugar que conheci</button><small class="ipa-traveler-tip-help">Adicione à sua rota. Com sua autorização, o ADM poderá validar a dica para outros viajantes.</small></section>
  <section class="section"><div class="section-head"><div><span class="eyebrow">ROTA COMPLETA</span><h2>Locais do Dia ${day.day}</h2></div><span class="chip">${totalPoints} pontos</span></div>
  <div class="route-summary dynamic-route-summary"><div class="route-line"></div>${places.map((p,i)=>`<div class="route-stop"><span>${i+1}</span><div><b>${ipaEscape(p.name)}</b><small>${(p.logistics||ipa73IsFixedStop(p))&&p.time?ipaEscape(p.time):''}${p.address?` · ${ipaEscape(p.address)}`:''} · ${p.logistics?'deslocamento fixo':'roteiro oficial'}</small></div>${p.logistics&&!p.flightInfo?`<button type="button" data-external-route="${ipaEscape(p.mapsUrl)}">📍 Ir até aqui</button>`:''}</div>`).join('')}${ipaPersonalRouteBlock(t,day,places)}</div>
  <div class="personal-route-actions">${route?`<button class="btn btn-secondary btn-block" data-ipa-full-route="day">Abrir rota oficial</button>`:''}${completeRoute&&personal.length?`<button class="btn btn-primary btn-block" data-ipa-full-route="personal">Abrir minha rota completa no Google Maps</button>`:''}</div></section>`;
@@ -5538,7 +5558,7 @@ function smartTipCard(p,t,official){
  if(dup)return "";
  const why=p.smartTip||`Boa avaliação e combina com uma descoberta em ${ipaCountryHeading(t)}.`;
  const payload=encodeURIComponent(JSON.stringify({id:p.id||'',name:p.name||'Lugar',address:p.address||'',placeId:p.id||p.placeId||'',mapsUrl:p.mapsUrl||'',rating:p.rating||'',category:p.category||''}));
- return `<article class="smart-tip-card"><div class="smart-tip-icon">✨</div><div class="smart-tip-copy"><div class="smart-tip-title"><b>${p.name||'Sugestão'}</b>${p.rating?`<span>⭐ ${p.rating}</span>`:''}</div><small>${p.address||tripDestination(t)}</small><p><strong>Por que recomendamos:</strong> ${why}</p><div class="smart-tip-actions">${p.mapsUrl?`<button data-external-route="${p.mapsUrl}">Mapa</button>`:`<button data-map="${(p.address||p.name)+', '+tripCountry(t)}">Mapa</button>`}<button class="primary" data-add-smart-route="${payload}">+ Adicionar à minha rota</button></div></div></article>`;
+ return `<article class="smart-tip-card"><div class="smart-tip-icon">✨</div><div class="smart-tip-copy"><div class="smart-tip-title"><b>${ipaEscape(p.name||'Sugestão')}${p.clientRecommended?' <em class="ipa-tip-real-badge">💚 Dica real de viajante</em>':''}</b>${p.rating?`<span>⭐ ${p.rating}</span>`:''}</div><small>${p.address||tripDestination(t)}</small><p><strong>Por que recomendamos:</strong> ${why}</p><div class="smart-tip-actions">${p.mapsUrl?`<button data-external-route="${p.mapsUrl}">Mapa</button>`:`<button data-map="${(p.address||p.name)+', '+tripCountry(t)}">Mapa</button>`}<button class="primary" data-add-smart-route="${payload}">+ Adicionar à minha rota</button></div></div></article>`;
 }
 async function loadSmartTips(category){
  const t=activeTrip(); if(!t)return;
@@ -5555,6 +5575,30 @@ async function loadSmartTips(category){
  }catch(e){box.innerHTML=`<div class="smart-empty"><b>Dicas inteligentes indisponíveis agora.</b><small>${e.message||''}</small></div>`}
 }
 function bindSmartTipActions(){
+ document.querySelectorAll('[data-add-traveler-tip]').forEach(btn=>btn.onclick=()=>{
+  const t=activeTrip();if(!t)return;
+  const days=ipa84DaysForStage(t,ipa84SelectedStage(t));
+  const day=days.find(d=>Number(d.day)===Number(state.tripDay))||days[0];
+  if(!day)return toast('Escolha um dia do roteiro.');
+  const city=ipaDayCity(t,day)||ipa84SelectedStage(t)?.destination||ipaCountryHeading(t);
+  const country=ipa70CountryForCity(city,day.country||ipaContextCountry(t));
+  showModal(`<span class="eyebrow">💚 DICA DE VIAJANTE</span><h2>Indicar um lugar em ${ipaEscape(city)}</h2><p>O local entrará na sua rota pessoal. Só será divulgado para outros clientes depois de sua autorização e da aprovação do ADM.</p><label>Nome do lugar<input id="ipaTipName" class="v2-concierge-input" maxlength="140" placeholder="Ex.: cafeteria que adorei"></label><label>Endereço completo<input id="ipaTipAddress" class="v2-concierge-input" maxlength="250" placeholder="Rua, número, cidade"></label><label>Por que recomenda? <small>opcional</small><textarea id="ipaTipDescription" class="rating-text" maxlength="500"></textarea></label><label class="ipa-tip-consent"><input type="checkbox" id="ipaTipShare"> Autorizo enviar a dica para avaliação do Indo por Aí e possível divulgação sem meus dados pessoais.</label><button type="button" class="btn btn-primary btn-block" id="ipaTipSave" data-no-save-feedback>Adicionar à minha rota</button>`);
+  const save=document.querySelector('#ipaTipSave');if(!save)return;
+  save.onclick=async()=>{
+   const name=document.querySelector('#ipaTipName')?.value.trim()||'',address=document.querySelector('#ipaTipAddress')?.value.trim()||'',description=document.querySelector('#ipaTipDescription')?.value.trim()||'',share=!!document.querySelector('#ipaTipShare')?.checked;
+   if(name.length<3||!address)return toast('Informe nome e endereço do local.');
+   const list=ipaGetPersonalRoute(t,day.day);
+   if(list.some(x=>ipaNormText(x.name)===ipaNormText(name)&&ipaNormText(x.address)===ipaNormText(address)))return toast('Este lugar já está na sua rota.');
+   save.disabled=true;
+   let serverTipId='';
+   if(share){
+    try{const result=await window.IPAFirebase.submitTravelerTip({tripId:t.id,dayNo:day.day,city,country,name,address,description});serverTipId=result.id;}
+    catch(e){save.disabled=false;toast('Não foi possível enviar ao ADM: '+(e?.message||'erro')+'. Nenhuma dica foi publicada.');return;}
+   }
+   list.push({id:serverTipId?'traveler-'+serverTipId:'manual-'+crypto.randomUUID(),serverTipId,name,address,description,clientTip:true,tipStatus:share?'pending':'private',personal:true,addedAt:new Date().toISOString()});
+   ipaSavePersonalRoute(t,day.day,list);modal.close();toast(share?'Lugar adicionado; dica enviada para avaliação ✓':'Lugar adicionado à sua rota pessoal ✓');render();
+  };
+ });
  document.querySelectorAll('[data-add-smart-route]').forEach(b=>b.onclick=()=>{
   const t=activeTrip();if(!t)return;
   let p={name:'Lugar'};
@@ -6184,13 +6228,13 @@ function showJourneyRating(tripId,dayNo,placeId,placeName){
         // Atualização visual síncrona: não depende do Firebase nem de trocar de tela.
         // Atualiza o card que já está no DOM antes de fechar o modal. Não depende de render nem do Firebase.
         ipaPaintJourneyStarsNow(tripId,dayNo,placeId,chosen);
-        toast(`Avaliação ${chosen}★ salva ✓`);
         modal.close();
         requestAnimationFrame(()=>ipaPaintJourneyStarsNow(tripId,dayNo,placeId,chosen));
-        // Firebase sincroniza sem bloquear a tela.
-        if(window.IPAFirebase?.user && window.IPAFirebase?.syncNow){
-          window.IPAFirebase.syncNow().catch(e=>console.warn('Avaliação salva localmente; sincronização pendente',e));
-        }
+        const saved=ipaDB().journeyPlaces?.[[tripId,dayNo,placeId].join(':')]||{};
+        ipaConfirmJourneyState(tripId,dayNo,placeId,saved).then(()=>{
+          IPAData.markJourneyPlaceSynced(tripId,dayNo,placeId,saved.updatedAt);
+          toast(`Avaliação ${chosen}★ confirmada ✓`);
+        }).catch(e=>{console.warn('Avaliação pendente:',e);toast(ipaJourneySyncErrorMessage(e));});
       };
     }
   },40);

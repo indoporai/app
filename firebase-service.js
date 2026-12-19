@@ -59,6 +59,38 @@ let syncing = false;
 let initialized = false;
 let syncTimer = null;
 
+// A sessão do aplicativo expira 48h após a autenticação inicial.
+// O authTime do token não muda em refresh automático. Não desloga por estar offline.
+const IPA_SESSION_48H_MS=48*60*60*1000;
+let ipaSessionCheckRunning=false;
+async function ipaEnforce48hSession(user=auth.currentUser){
+ if(!user||ipaSessionCheckRunning)return false;
+ ipaSessionCheckRunning=true;
+ try{
+  let signedInAt=0;
+  try{
+   const tokenInfo=await user.getIdTokenResult();
+   signedInAt=Date.parse(tokenInfo.authTime||'')||0;
+  }catch(e){console.warn('Verificação de sessão offline:',e?.message||e)}
+  const key='ipa-auth-start-v112-'+user.uid;
+  const persisted=Number(localStorage.getItem(key)||0);
+  if(!signedInAt)signedInAt=persisted||Date.now();
+  // Não prolongar a sessão ao atualizar a página: usar o login real, quando disponível.
+  if(signedInAt&&(!persisted||signedInAt!==persisted))localStorage.setItem(key,String(signedInAt));
+  if(Date.now()-signedInAt>=IPA_SESSION_48H_MS){
+   localStorage.removeItem(key);
+   await signOut(auth);
+   status='signed-out';lastError='Sua sessão de 48 horas terminou. Entre novamente.';
+   notify('ipa-firebase-ready');
+   return true;
+  }
+  return false;
+ }finally{ipaSessionCheckRunning=false}
+}
+setInterval(()=>{if(auth.currentUser)void ipaEnforce48hSession(auth.currentUser).catch(e=>console.warn('Sessão:',e));},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth.currentUser)void ipaEnforce48hSession(auth.currentUser).catch(()=>{});});
+
+
 function notify(name="ipa-firebase-state"){
   window.dispatchEvent(new CustomEvent(name,{detail:{user:currentUser,status,error:lastError}}));
 }
@@ -508,6 +540,20 @@ async function loadClientExperience(){
     }
   }
 
+  // Restaurar dicas manuais enviadas pelo próprio viajante mesmo em outro aparelho.
+  try{
+   const mine=await window.IPAFirebase.travelerTips('mine');
+   for(const tip of mine){
+    if(!trips.some(t=>String(t.id)===String(tip.tripId)))continue;
+    const key='ipa-personal-route-'+tip.tripId+'-day-'+Number(tip.dayNo);
+    const current=JSON.parse(localStorage.getItem(key)||'[]');
+    if(!Array.isArray(current))continue;
+    if(!current.some(x=>x.serverTipId===tip.id)){
+     current.push({id:'traveler-'+tip.id,serverTipId:tip.id,name:tip.name,address:tip.address,description:tip.description,clientTip:true,tipStatus:tip.status,addedAt:tip.createdAt});
+     localStorage.setItem(key,JSON.stringify(current));
+    }
+   }
+  }catch(e){console.warn('Não foi possível restaurar as dicas pessoais:',e?.message||e)}
   localStorage.setItem("ipa-active-client-id",client.id);
   localStorage.setItem("ipa-active-trip-id",chosenTrip.id);
   localStorage.setItem("ipa-client-id-for-signin",client.id);
@@ -575,6 +621,7 @@ onAuthStateChanged(auth,async user=>{
     return;
   }
 
+  if(await ipaEnforce48hSession(user))return;
   if(user.uid!==ADMIN_UID){
     // No primeiro acesso pelo convite, o cliente precisa criar uma senha
     // antes de entrar definitivamente na experiência.
@@ -1220,10 +1267,26 @@ window.IPAFirebase = {
       throw new Error('A alteração ainda não foi confirmada no Firebase.');
     return true;
   },
+
+  async submitTravelerTip(payload){
+    if(!currentUser)throw Error('Faça login para compartilhar a dica.');
+    const r=await fetch('/api/client/traveler-tips',{method:'POST',headers:{authorization:'Bearer '+await currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+    const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error(result.error||'Dica não enviada.');return result;
+  },
+  async travelerTips(mode='mine'){
+    if(!currentUser)throw Error('Faça login para consultar as dicas.');
+    const r=await fetch('/api/client/traveler-tips?mode='+encodeURIComponent(mode),{headers:{authorization:'Bearer '+await currentUser.getIdToken()},cache:'no-store'});
+    const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error(result.error||'Dicas indisponíveis.');return result.tips||[];
+  },
+  async reviewTravelerTip(id,decision){
+    if(!currentUser||currentUser.uid!==ADMIN_UID)throw Error('Somente o ADM pode avaliar dicas.');
+    const r=await fetch('/api/client/traveler-tips',{method:'POST',headers:{authorization:'Bearer '+await currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify({action:'review',id,decision}),cache:'no-store'});
+    const result=await r.json().catch(()=>({}));if(!r.ok||!result.ok)throw Error(result.error||'Não foi possível analisar a dica.');return result;
+  },
   async saveJourneyPlaceConfirmed(tripId,dayNo,placeId,placeState){
     if(!currentUser)throw new Error('Faça login para salvar seus passeios.');
     const token=await currentUser.getIdToken();
-    const response=await fetch('/api/client/journey-place',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({tripId:String(tripId),dayNo:Number(dayNo),placeId:String(placeId),state:placeState}),cache:'no-store'});
+    const response=await fetch('/api/client/journey-place',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({tripId:String(tripId),dayNo:Number(dayNo),placeId:String(placeId),state:{checked:placeState?.checked===true,reaction:placeState?.reaction||'',rating:Number(placeState?.rating)||0,note:String(placeState?.note||''),updatedAt:placeState?.updatedAt||''}}),cache:'no-store'});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||'Não foi possível salvar suas marcações.');
     return result.place;

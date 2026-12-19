@@ -679,6 +679,61 @@ async function ipaClimateDiscover(request,env){
  return new Response(JSON.stringify({ok:true,links,sources,disclaimer:'Links específicos encontrados em catálogos públicos; a disponibilidade e o acesso dependem da plataforma.'}),{headers:{'content-type':'application/json; charset=utf-8','cache-control':'public, max-age=3600, s-maxage=43200','x-content-type-options':'nosniff'}});
 }
 
+
+// Beta 6.30.112 — dicas voluntárias de viajantes, sempre revisadas pelo ADM.
+async function ipaTravelerTipsApi(request,env,url){
+ try{
+  const identity=await ipaAdminIdentity(request,env);
+  if(!identity?.localId)return json({ok:false,error:'Entre na sua conta para utilizar dicas.'},401);
+  const admin=identity.localId===IPA_ADMIN_UID;
+  const token=await ipaGoogleServiceToken(env,'https://www.googleapis.com/auth/datastore');
+  if(request.method==='GET'){
+   const mode=String(url.searchParams.get('mode')||'mine');
+   if(mode==='pending'&&!admin)return json({ok:false,error:'Somente ADM.'},403);
+   if(!['mine','pending'].includes(mode))return json({ok:false,error:'Consulta inválida.'},400);
+   const all=await ipaFSList(token,'travelerPlaceTips',12);
+   const rows=all.filter(x=>mode==='pending'?x.status==='pending':x.uid===identity.localId).map(x=>({id:x.id,tripId:x.tripId,dayNo:x.dayNo,city:x.city,country:x.country,name:x.name,address:x.address,description:x.description,status:x.status,createdAt:x.createdAt||'',uid:admin?x.uid:undefined}));
+   return json({ok:true,tips:rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,120)});
+  }
+  if(request.method!=='POST')return json({ok:false,error:'Método não permitido.'},405);
+  const body=await request.json().catch(()=>({}));
+  if(body.action==='review'){
+   if(!admin)return json({ok:false,error:'Apenas ADM pode aprovar dicas.'},403);
+   const id=String(body.id||''),decision=String(body.decision||'');
+   if(!/^tip-[a-f0-9-]{20,50}$/.test(id)||!['approved','rejected'].includes(decision))return json({ok:false,error:'Decisão inválida.'},400);
+   const previous=await ipaFSGet(token,'travelerPlaceTips',id);
+   if(!previous||previous.status!=='pending')return json({ok:false,error:'Dica já analisada ou não encontrada.'},409);
+   let catalogPlace=null;
+   if(decision==='approved'){
+    const normalizedCity=ipaNormPlace(previous.city),normalizedCountry=ipaNormPlace(previous.country);
+    if(!normalizedCity||!normalizedCountry)return json({ok:false,error:'Cidade e país inválidos.'},400);
+    const catalogId='traveler-'+id;
+    catalogPlace={id:catalogId,name:previous.name,address:previous.address,city:previous.city,country:previous.country,category:'📍 Dica do cliente',smartTip:previous.description||'Lugar recomendado por um viajante que esteve neste destino.',clientRecommended:true,clientTipSourceId:id,priority:'Recomendado',durationMinutes:90,createdAt:new Date().toISOString()};
+    await ipaFSWrite(token,'placeCatalog',catalogId,catalogPlace);
+   }
+   await ipaFSWrite(token,'travelerPlaceTips',id,{...previous,status:decision,reviewedAt:new Date().toISOString(),reviewedBy:'ADM'});
+   return json({ok:true,status:decision,catalogPlace});
+  }
+  const tripId=String(body.tripId||'');
+  if(!/^[a-zA-Z0-9_-]{3,120}$/.test(tripId))return json({ok:false,error:'Viagem inválida.'},400);
+  const trip=await ipaFSGet(token,'trips',tripId);
+  if(!trip)return json({ok:false,error:'Viagem não encontrada.'},404);
+  const client=await ipaFSGet(token,'clients',String(trip.clientId||''));
+  if(!client||(!admin&&!ipaIdentityOwnsClient(identity,client)))return json({ok:false,error:'Sem acesso a esta viagem.'},403);
+  const dayNo=Number(body.dayNo),city=String(body.city||'').trim().slice(0,100),country=String(body.country||'').trim().slice(0,100),name=String(body.name||'').trim().slice(0,140),address=String(body.address||'').trim().slice(0,250),description=String(body.description||'').trim().slice(0,500);
+  if(!Number.isInteger(dayNo)||dayNo<1||dayNo>500||!city||!country||name.length<3||!address)return json({ok:false,error:'Preencha nome, endereço e cidade.'},400);
+  const day=(trip.itinerary||[]).find(d=>Number(d.day)===dayNo);
+  if(!day)return json({ok:false,error:'Este dia não pertence ao roteiro.'},400);
+  const stage=(trip.stages||[]).find(st=>st.startDate&&st.endDate&&day.date&&day.date>=st.startDate&&day.date<=st.endDate);
+  const expectedCity=String(stage?.destination||day.city||day.destination||'');
+  if(expectedCity&&ipaNormPlace(expectedCity)!==ipaNormPlace(city))return json({ok:false,error:'Cidade não corresponde ao dia da viagem.'},400);
+  const id='tip-'+crypto.randomUUID();
+  const record={uid:identity.localId,tripId,dayNo,city,country,name,address,description,status:'pending',createdAt:new Date().toISOString()};
+  await ipaFSWrite(token,'travelerPlaceTips',id,record);
+  return json({ok:true,id,status:'pending'});
+ }catch(e){console.error('Traveler tips:',e?.message||e);return json({ok:false,error:'Serviço de dicas temporariamente indisponível.'},502)}
+}
+
 // Beta 6.30.111 — flags individuais da viagem, autenticadas e persistidas no servidor.
 // A coleção fica atrás do Worker; não requer permissões públicas do Firestore.
 async function ipaJourneyFlagApi(request,env,url){
@@ -902,6 +957,7 @@ export default {
       }catch(e){console.error('Experiências indisponíveis',e?.message);return json({ok:false,experiences:[]},503)}
     }
     if ((url.pathname === '/api/shared-trip/groups' && request.method==='GET')||(url.pathname === '/api/shared-trip/media'&&['GET','POST','DELETE'].includes(request.method))||(url.pathname === '/api/shared-trip/file'&&request.method==='GET'))return ipaSharedTripApi(request,env,url);
+    if (url.pathname === "/api/client/traveler-tips" && ["GET","POST"].includes(request.method)) return ipaTravelerTipsApi(request,env,url);
     if (url.pathname === "/api/client/journey-place" && (request.method === "POST" || request.method === "GET")) return ipaJourneyFlagApi(request,env,url);
     if (url.pathname === "/api/client/access" && (request.method === "POST" || request.method === "GET")) return ipaAccessRequest(request,env);
     if (url.pathname === "/api/admin/payment-email" && (request.method === "GET" || request.method === "POST")) return json({ok:false,error:"A configuração do e-mail é fixa desde a Beta 6.30.33."},410);
